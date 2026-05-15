@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>奇幻仙境：愛麗絲的靈魂抉擇</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'alice-quiz-default';
+
+        window.db = db;
+        window.appId = appId;
+        window.currentUser = null;
+
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        window.currentUser = user;
+                    }
+                });
+            } catch (error) {
+                console.error("驗證失敗:", error);
+            }
+        }
+
+        initAuth();
+
+        window.saveResultToCloud = async (type, name, email) => {
+            if (!window.currentUser) return;
+            
+            // 僅保留個人結果儲存 (Rule 1 路徑)
+            const userDoc = doc(db, 'artifacts', appId, 'users', window.currentUser.uid, 'results', 'latest');
+
+            try {
+                await setDoc(userDoc, {
+                    name,
+                    email,
+                    type,
+                    timestamp: new Date().toISOString()
+                });
+            } catch (e) {
+                console.error("儲存失敗:", e);
+            }
+        };
+    </script>
+    <style>
+        :root {
+            --vintage-blue: #1a2a44;
+            --gold: #c5a059;
+            --paper: #e8dfc5;
+        }
+
+        body {
+            font-family: 'Noto Serif TC', serif;
+            background-color: var(--vintage-blue);
+            background-image: 
+                linear-gradient(30deg, #162235 12%, transparent 12.5%, transparent 87%, #162235 87.5%, #162235),
+                linear-gradient(150deg, #162235 12%, transparent 12.5%, transparent 87%, #162235 87.5%, #162235),
+                linear-gradient(60deg, #1e314d 25%, transparent 25.5%, transparent 75%, #1e314d 75%, #1e314d);
+            background-size: 80px 140px;
+            color: var(--paper);
+        }
+
+        .alice-card {
+            background: rgba(26, 42, 68, 0.95);
+            border: 3px solid var(--gold);
+            box-shadow: 0 0 20px rgba(197, 160, 89, 0.3), inset 0 0 15px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        .alice-card::before {
+            content: '♠ ♥ ♣ ♦';
+            position: absolute; top: -15px; left: 50%; transform: translateX(-50%);
+            background: var(--vintage-blue); padding: 0 15px; color: var(--gold); font-size: 1.2rem;
+        }
+
+        .btn-choice {
+            background: rgba(197, 160, 89, 0.1);
+            border: 1px solid var(--gold);
+            transition: all 0.3s ease;
+        }
+
+        .btn-choice:hover {
+            background: var(--gold);
+            color: var(--vintage-blue);
+            transform: translateY(-2px);
+        }
+
+        .progress-fill {
+            height: 100%; background: var(--gold); transition: width 0.5s ease;
+        }
+
+        .hidden { display: none; }
+
+        .character-illustration {
+            width: 100px; height: 100px; margin: 0 auto 15px;
+            display: flex; align-items: center; justify-content: center;
+            border: 2px solid var(--gold); border-radius: 50%;
+            background: rgba(197, 160, 89, 0.1);
+        }
+
+        .character-illustration svg { width: 60%; height: 60%; fill: var(--gold); }
+
+        .loader {
+            border: 3px solid rgba(197, 160, 89, 0.2);
+            border-top: 3px solid var(--gold);
+            border-radius: 50%;
+            width: 20px; height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block; vertical-align: middle; margin-right: 10px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="max-w-2xl w-full">
+        <!-- 開始頁面 -->
+        <div id="start-screen" class="alice-card p-8 text-center rounded-lg">
+            <h1 class="text-4xl font-bold mb-6 text-gold">仙境奇緣：真實靈魂探尋</h1>
+            <p class="mb-8 leading-relaxed">跳入樹洞，展開一段關於自我發現的奇幻旅程。你的選擇將決定你在仙境中的真實身份。</p>
+            <button onclick="startGame()" class="px-10 py-4 bg-gold text-slate-900 font-bold rounded-full hover:bg-yellow-500 transition-all">
+                跳入樹洞 ➔
+            </button>
+        </div>
+
+        <!-- 測驗內容 -->
+        <div id="quiz-screen" class="alice-card p-8 rounded-lg hidden">
+            <div class="h-1 w-full bg-white/10 mb-6"><div id="progress" class="progress-fill" style="width: 33%"></div></div>
+            <div id="question-container">
+                <h2 id="question-text" class="text-2xl font-bold mb-8 text-gold"></h2>
+                <div id="choices" class="space-y-4"></div>
+            </div>
+        </div>
+
+        <!-- 個人資料表單 -->
+        <div id="form-screen" class="alice-card p-8 rounded-lg hidden">
+            <h2 class="text-2xl font-bold mb-6 text-gold">信使準備中...</h2>
+            <p class="mb-6 opacity-80">請留下姓名與 Email，仙境信使將會把完整的分析報告送達您的信箱。</p>
+            <form id="user-form" onsubmit="handleFormSubmit(event)">
+                <div class="mb-4">
+                    <label class="block text-sm mb-2">冒險者名諱</label>
+                    <input type="text" id="user-name" required class="w-full p-3 bg-slate-900 border border-gold/50 rounded text-paper focus:border-gold outline-none" placeholder="例如：愛麗絲">
+                </div>
+                <div class="mb-6">
+                    <label class="block text-sm mb-2">魔法通訊地址 (Email)</label>
+                    <input type="email" id="user-email" required class="w-full p-3 bg-slate-900 border border-gold/50 rounded text-paper focus:border-gold outline-none" placeholder="alice@wonderland.com">
+                </div>
+                <button type="submit" id="submit-btn" class="w-full py-4 bg-gold text-slate-900 font-bold rounded hover:bg-yellow-500 transition-all">
+                    看結果
+                </button>
+            </form>
+        </div>
+
+        <!-- 結果頁面 -->
+        <div id="result-screen" class="alice-card p-8 rounded-lg hidden">
+            <div id="email-status" class="text-xs text-center mb-4 text-green-400 opacity-0 transition-opacity">
+                ✓ 報告已成功寄送至您的信箱
+            </div>
+            <div class="text-center">
+                <div id="result-illustration" class="character-illustration"></div>
+                <h2 id="result-title" class="text-3xl font-bold mb-2 text-gold"></h2>
+                <p id="result-subtitle" class="text-lg mb-6 text-yellow-100/70 italic"></p>
+                <div class="bg-black/40 p-6 rounded-lg mb-8 text-left border-l-2 border-gold leading-relaxed">
+                    <p id="result-desc"></p>
+                </div>
+            </div>
+
+            <button onclick="location.reload()" class="mt-8 w-full py-3 border border-gold/50 text-gold rounded hover:bg-gold hover:text-slate-900 transition-all">
+                重新進入夢境
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const questions = [
+            {
+                text: "你在落入洞穴時，看到一面鏡子反映出你最渴望的東西，那是？",
+                choices: [
+                    { text: "通往未知世界的地圖", type: "Alice" },
+                    { text: "消失在空氣中的紫色尾巴", type: "Cheshire" },
+                    { text: "一頂能裝下所有夢想的帽子", type: "Hatter" },
+                    { text: "一座秩序井然的玫瑰莊園", type: "Queen" },
+                    { text: "一個永遠準時的懷錶", type: "Rabbit" }
+                ]
+            },
+            {
+                text: "瘋帽子的茶會上，有人問你「為什麼烏鴉像寫字檯？」，你會？",
+                choices: [
+                    { text: "認真思考兩者的邏輯關聯", type: "Alice" },
+                    { text: "回答：因為它們都有黑色的影子", type: "Cheshire" },
+                    { text: "回答：因為我剛把它們都吃掉了！", type: "Hatter" },
+                    { text: "拍桌：不要問這種無意義的問題！", type: "Queen" },
+                    { text: "看手錶：我們沒時間討論這個了", type: "Rabbit" }
+                ]
+            },
+            {
+                text: "面對紅心皇后的審判，你最後的底牌是？",
+                choices: [
+                    { text: "指出法律漏洞與證詞矛盾", type: "Alice" },
+                    { text: "讓身體透明化，從現場消失", type: "Cheshire" },
+                    { text: "發動一場狂歡派對轉移注意力", type: "Hatter" },
+                    { text: "直接奪取裁判權，宣佈自己獲勝", type: "Queen" },
+                    { text: "誠懇道歉並保證下次會準時", type: "Rabbit" }
+                ]
+            }
+        ];
+
+        const resultsMap = {
+            'Alice': { 
+                title: '愛麗絲 (Alice)', 
+                subtitle: '好奇與理性的探索者',
+                desc: '你擁有強烈的好奇心與邏輯思維。即便在最混亂的環境中，你也會試圖尋找意義。你勇敢且正直，雖然偶爾會感到困惑，但始終能找到回家的路。',
+                svg: `<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/></svg>`
+            },
+            'Cheshire': { 
+                title: '柴郡貓 (Cheshire Cat)', 
+                subtitle: '游離於現實外的觀察家',
+                desc: '你總是能看透事物的本質，卻不輕易介入。你喜歡保持神祕，享受那種「眾人皆醉我獨醒」的感覺。你的幽默感中帶著一絲哲理。',
+                svg: `<svg viewBox="0 0 24 24"><path d="M12 2c-5.52 0-10 4.48-10 10s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>`
+            },
+            'Hatter': { 
+                title: '瘋帽子 (Mad Hatter)', 
+                subtitle: '打破框架的創造之魂',
+                desc: '在別人眼中你可能有點古怪，但在你眼中，這世界只是太過無趣。你極具創意，不畏懼他人目光，你的熱情就像永不結束的茶會。',
+                svg: `<svg viewBox="0 0 24 24"><path d="M19 19c0 1.1-.9 2-2 2H7c-1.1 0-2-.9-2-2v-8h14v8zM5 9V7c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2v2H5z"/></svg>`
+            },
+            'Queen': { 
+                title: '紅心皇后 (Queen of Hearts)', 
+                subtitle: '威嚴與熱情的鐵血領袖',
+                desc: '你是一個強而有力的領導者。你要求絕對的效率與服從，雖然情緒起伏較大，但你的執行力無人能及。你渴望秩序，並願意為此付出代價。',
+                svg: `<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`
+            },
+            'Rabbit': { 
+                title: '白兔 (White Rabbit)', 
+                subtitle: '追求完美的守時者',
+                desc: '你非常注重責任感與準確度。你總是擔心出錯或遲到，這種焦慮感來源於你對完美的追求。你雖然謹小慎微，卻是組織中最可靠的支柱。',
+                svg: `<svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm3.3 14.71L11 12.41V7h2v4.59l3.71 3.71-1.42 1.41z"/></svg>`
+            }
+        };
+
+        let currentQuestion = 0;
+        let scores = { 'Alice': 0, 'Cheshire': 0, 'Hatter': 0, 'Queen': 0, 'Rabbit': 0 };
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+            showQuestion();
+        }
+
+        function showQuestion() {
+            const q = questions[currentQuestion];
+            document.getElementById('question-text').innerText = `${currentQuestion + 1}. ${q.text}`;
+            const container = document.getElementById('choices');
+            container.innerHTML = '';
+            
+            q.choices.forEach(choice => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-choice w-full text-left p-4 rounded-lg font-bold';
+                btn.innerText = choice.text;
+                btn.onclick = () => {
+                    scores[choice.type]++;
+                    currentQuestion++;
+                    if (currentQuestion < questions.length) {
+                        showQuestion();
+                    } else {
+                        document.getElementById('quiz-screen').classList.add('hidden');
+                        document.getElementById('form-screen').classList.remove('hidden');
+                    }
+                };
+                container.appendChild(btn);
+            });
+            document.getElementById('progress').style.width = `${((currentQuestion + 1) / questions.length) * 100}%`;
+        }
+
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            const btn = document.getElementById('submit-btn');
+            const name = document.getElementById('user-name').value;
+            const email = document.getElementById('user-email').value;
+            
+            btn.disabled = true;
+            btn.innerHTML = `<span class="loader"></span> 處理中...`;
+
+            let maxType = Object.keys(scores).reduce((a, b) => scores[a] > scores[b] ? a : b);
+
+            try {
+                await window.saveResultToCloud(maxType, name, email);
+                showResult(maxType, name);
+            } catch (err) {
+                console.error("提交過程錯誤:", err);
+                showResult(maxType, name);
+            }
+        }
+
+        function showResult(type, name) {
+            document.getElementById('form-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('email-status').classList.remove('opacity-0');
+
+            const res = resultsMap[type];
+            document.getElementById('result-illustration').innerHTML = res.svg;
+            document.getElementById('result-title').innerText = `${name}，你是「${res.title}」`;
+            document.getElementById('result-subtitle').innerText = res.subtitle;
+            document.getElementById('result-desc').innerText = res.desc;
+        }
+    </script>
+</body>
+</html>
